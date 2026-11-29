@@ -394,16 +394,6 @@ class StewardTool {
     }
   }
 
-  public static func index(roots: [URL], to outputPath: URL) throws -> Task<Void, Swift.Error> {
-    return try self.run(
-      environment: [:],
-      arguments: ["--verbose", "index"] + roots.map({ x in x.path(percentEncoded: false) }),
-      stdin: nil,
-      stdout: try StewardTool.FileWriter(outputPath: outputPath),
-      stderr: StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil),
-    )
-  }
-
   // TODO: Return protocol for observable updates (which Logger implements)?
   public static func index(roots: [URL]) throws -> Task<[IndexEntry], Swift.Error> {
     let stdout = StewardTool.Decoder<IndexEntry>()
