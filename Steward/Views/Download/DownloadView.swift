@@ -36,16 +36,21 @@ struct DownloadView: View {
   @State private var entries: [IndexEntry] = []
   @State private var downloadProgress: StewardTool.DownloadProgress? = nil
 
+  @State private var logs: [LogEntry] = []
+
   var body: some View {
     if self.state == .idle {
       SelectIndexView(title: "Drag and drop index to download") { reference in
+        self.logs.removeAll()
         do {
           let task: Task<[IndexEntry], Error>
           switch reference {
           case .url(let url):
             task = try readIndex(from: url)
           case .code(let code):
-            task = try StewardTool.downloadIndex(id: code)
+            task = try StewardTool.downloadIndex(id: code) { log in
+              self.logs.append(log)
+            }
           }
           self.state = .indexing(task)
           self.sheet = .indexProgress
@@ -106,12 +111,15 @@ struct DownloadView: View {
             }
           }
 
+          self.logs.removeAll()
           do {
             self.downloadProgress = nil
             let task = try StewardTool.download(
               root: panel.url!, entries: self.entries, force: force
             ) { progress in
               self.downloadProgress = progress
+            } onLog: { log in
+              self.logs.append(log)
             }
             self.state = .downloading(task)
             self.sheet = .downloadProgress
@@ -145,7 +153,10 @@ struct DownloadView: View {
             panel.allowedContentTypes = [.json, .gzip]
             if panel.runModal() == .OK {
               do {
-                let task = try StewardTool.diff(local: panel.url!, remote: entries)
+                self.logs.removeAll()
+                let task = try StewardTool.diff(local: panel.url!, remote: entries) { log in
+                  self.logs.append(log)
+                }
                 self.state = .filtering(task)
                 self.sheet = .filterProgress
                 Task {
@@ -203,7 +214,7 @@ struct DownloadView: View {
             Text("Download completed successfully.").foregroundColor(.blue)
           }
         case .error(let error):
-          StatusFailedView(text: error)
+          StatusFailedView(text: error, logs: self.$logs)
         }
       }
     }

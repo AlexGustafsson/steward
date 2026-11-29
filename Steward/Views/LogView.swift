@@ -40,16 +40,25 @@ struct LogView: View {
   var body: some View {
     DisclosureGroup(isExpanded: self.$isExpanded) {
       VStack {
-        HStack {
+        HStack(alignment: .top) {
           Text("msg")
             .foregroundStyle(.secondary)
             .frame(minWidth: 100, alignment: .leading)
 
           Text(self.entry.msg).frame(maxWidth: .infinity, alignment: .leading)
         }
+        if let error = self.entry.error {
+          HStack(alignment: .top) {
+            Text("error")
+              .foregroundStyle(.secondary)
+              .frame(minWidth: 100, alignment: .leading)
+
+            Text(error).frame(maxWidth: .infinity, alignment: .leading)
+          }
+        }
         ForEach(self.entry.additionalProperties.keys.sorted(), id: \.self) { key in
           if let value = self.entry.additionalProperties[key] {
-            HStack {
+            HStack(alignment: .top) {
               Text(key)
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 100, alignment: .leading)
@@ -60,7 +69,7 @@ struct LogView: View {
             }
           }
         }
-      }.background(.thinMaterial)
+      }.background(.quaternary)
     } label: {
       HStack(alignment: .top) {
         Text(self.entry.time.formatted(dateFormat)).frame(width: 60, alignment: .leading)
@@ -78,7 +87,7 @@ struct LogView: View {
 }
 
 struct LogsView: View {
-  @Binding public var entries: [LogEntry]
+  @Binding var entries: [LogEntry]
 
   var body: some View {
     ScrollView {
@@ -88,12 +97,12 @@ struct LogsView: View {
         }
       }
       .padding()
-    }
+    }.background(.quinary)
   }
 }
 
 #Preview {
-  @Previewable @State var entries: [LogEntry] = [
+  let entries: [LogEntry] = [
     LogEntry(
       time: .now, level: "DEBUG",
       msg:
@@ -110,6 +119,6 @@ struct LogsView: View {
       additionalProperties: ["key": .string("Value"), "error": .string("Failed to perform action")]),
   ]
 
-  LogsView(entries: $entries)
+  LogsView(entries: .constant(entries))
     .padding(20)
 }

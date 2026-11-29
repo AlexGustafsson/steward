@@ -36,6 +36,8 @@ struct IndexView: View {
   @State private var sarifLevel: SarifLevel = .none
   @State private var sarifRules: [String: SarifRule]? = nil
 
+  @State private var logs: [LogEntry] = []
+
   // TODO: Should essentially be index then viewindex view to allow for export / upload
   // TODO: Similar to upload view (confirm index view?)
   var body: some View {
@@ -44,7 +46,10 @@ struct IndexView: View {
         SelectFoldersView(title: "Drag and drop folders to index") { urls in
           let url = urls.first!
           do {
-            let task = try StewardTool.index(roots: [url])
+            self.logs.removeAll()
+            let task = try StewardTool.index(roots: [url]) { log in
+              self.logs.append(log)
+            }
             self.state = .indexing(task)
             self.sheet = .indexProgress
             Task {
@@ -52,7 +57,9 @@ struct IndexView: View {
                 var entries = try await task.value
 
                 do {
-                  let task = try StewardTool.lint(entries: entries)
+                  let task = try StewardTool.lint(entries: entries) { log in
+                    self.logs.append(log)
+                  }
                   self.state = .linting(task)
                   self.sheet = .lintProgress
 
@@ -84,7 +91,10 @@ struct IndexView: View {
           }.keyboardShortcut(.cancelAction)
           Button("Upload") {
             do {
-              let task = try StewardTool.uploadIndex(entries: self.entries)
+              self.logs.removeAll()
+              let task = try StewardTool.uploadIndex(entries: self.entries) { log in
+                self.logs.append(log)
+              }
               self.state = .uploading(task)
               self.sheet = .uploadProgress
 
@@ -139,7 +149,7 @@ struct IndexView: View {
       case .lintProgress:
         StatusView(progress: .unknown, status: "Linting")
       case .error(let error):
-        StatusFailedView(text: error)
+        StatusFailedView(text: error, logs: self.$logs)
       case .saveSuccess:
         StatusCompleteView {
           VStack {

@@ -27,17 +27,22 @@ struct ViewIndexDuplicatesView: View {
 
   @State private var entries: [IndexEntry] = []
 
+  @State private var logs: [LogEntry] = []
+
   var body: some View {
     Group {
       if self.state == .idle {
         SelectIndexView(title: "Drag and drop index to find duplicates") { reference in
           do {
+            self.logs.removeAll()
             let task: Task<[IndexEntry], Error>
             switch reference {
             case .url(let url):
               task = try readIndex(from: url)
             case .code(let code):
-              task = try StewardTool.downloadIndex(id: code)
+              task = try StewardTool.downloadIndex(id: code) { log in
+                self.logs.append(log)
+              }
             }
             self.state = .indexing(task)
             self.sheet = .indexProgress
@@ -90,7 +95,7 @@ struct ViewIndexDuplicatesView: View {
       case .indexProgress:
         StatusView(progress: .unknown, status: "Indexing")
       case .error(let error):
-        StatusFailedView(text: error)
+        StatusFailedView(text: error, logs: self.$logs)
       case .success:
         StatusCompleteView {
           VStack {

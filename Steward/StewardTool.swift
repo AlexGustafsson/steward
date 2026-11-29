@@ -232,7 +232,8 @@ class StewardTool {
 
     init(
       onDownloadProgress: (@MainActor (DownloadProgress) -> Void)?,
-      onUploadProgress: (@MainActor (UploadProgress) -> Void)?
+      onUploadProgress: (@MainActor (UploadProgress) -> Void)?,
+      onLog: (@MainActor (LogEntry) -> Void)?
     ) {
       let pipe = Pipe()
 
@@ -258,6 +259,13 @@ class StewardTool {
               "\(entry.msg, privacy: .public): \(entry.error ?? "", privacy: .public)")
           default:
             systemLogger.info("\(entry.msg, privacy: .public)")
+          }
+
+          // Pass the line
+          if let onLog {
+            Task { @MainActor in
+              onLog(entry)
+            }
           }
 
           // Try to interpret progress reporting
@@ -395,14 +403,16 @@ class StewardTool {
   }
 
   // TODO: Return protocol for observable updates (which Logger implements)?
-  public static func index(roots: [URL]) throws -> Task<[IndexEntry], Swift.Error> {
+  public static func index(roots: [URL], onLog: @MainActor @escaping (LogEntry) -> Void) throws
+    -> Task<[IndexEntry], Swift.Error>
+  {
     let stdout = StewardTool.Decoder<IndexEntry>()
     let task = try self.run(
       environment: [:],
       arguments: ["--verbose", "index"] + roots.map({ x in x.path(percentEncoded: false) }),
       stdin: nil,
       stdout: stdout,
-      stderr: StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil),
+      stderr: StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil, onLog: onLog),
     )
 
     return Task {
@@ -417,14 +427,16 @@ class StewardTool {
 
   public static func upload(
     root: URL, entries: [IndexEntry], force: Bool,
-    _ onProgress: @MainActor @escaping (UploadProgress) -> Void
+    onProgress: @MainActor @escaping (UploadProgress) -> Void,
+    onLog: @MainActor @escaping (LogEntry) -> Void
   ) throws -> Task<String, Swift.Error> {
     guard let credentials = try GetCredentials() else {
       throw Error.unexpectedError
     }
 
     let stdout = StewardTool.Buffer()
-    let logger = StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: onProgress)
+    let logger = StewardTool.Logger(
+      onDownloadProgress: nil, onUploadProgress: onProgress, onLog: onLog)
 
     let task = try self.run(
       environment: [
@@ -454,14 +466,15 @@ class StewardTool {
   }
 
   public static func uploadIndex(
-    entries: [IndexEntry]
+    entries: [IndexEntry],
+    onLog: @MainActor @escaping (LogEntry) -> Void
   ) throws -> Task<String, Swift.Error> {
     guard let credentials = try GetCredentials() else {
       throw Error.unexpectedError
     }
 
     let stdout = StewardTool.Buffer()
-    let logger = StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil)
+    let logger = StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil, onLog: onLog)
 
     let task = try self.run(
       environment: [
@@ -490,7 +503,9 @@ class StewardTool {
     }
   }
 
-  public static func diff(local: URL, remote: [IndexEntry])
+  public static func diff(
+    local: URL, remote: [IndexEntry], onLog: @MainActor @escaping (LogEntry) -> Void
+  )
     throws -> Task<[IndexEntry], Swift.Error>
   {
     let stdout = StewardTool.Decoder<IndexEntry>()
@@ -502,7 +517,7 @@ class StewardTool {
       ],
       stdin: StewardTool.Encoder(entries: remote),
       stdout: stdout,
-      stderr: StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil),
+      stderr: StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil, onLog: onLog),
     )
 
     return Task {
@@ -516,7 +531,8 @@ class StewardTool {
   }
 
   public static func lint(
-    entries: [IndexEntry]
+    entries: [IndexEntry],
+    onLog: @MainActor @escaping (LogEntry) -> Void
   ) throws -> Task<Sarif, Swift.Error> {
     let stdout = StewardTool.Buffer()
 
@@ -527,7 +543,7 @@ class StewardTool {
       ],
       stdin: StewardTool.Encoder(entries: entries),
       stdout: stdout,
-      stderr: StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil),
+      stderr: StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil, onLog: onLog),
     )
 
     return Task {
@@ -542,7 +558,9 @@ class StewardTool {
     }
   }
 
-  public static func downloadIndex(id: String) throws -> (Task<[IndexEntry], Swift.Error>) {
+  public static func downloadIndex(id: String, _ onLog: @MainActor @escaping (LogEntry) -> Void)
+    throws -> (Task<[IndexEntry], Swift.Error>)
+  {
     guard let credentials = try GetCredentials() else {
       throw Error.unexpectedError
     }
@@ -559,7 +577,7 @@ class StewardTool {
       ],
       stdin: nil,
       stdout: stdout,
-      stderr: StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil),
+      stderr: StewardTool.Logger(onDownloadProgress: nil, onUploadProgress: nil, onLog: onLog),
     )
 
     return Task {
@@ -574,13 +592,15 @@ class StewardTool {
 
   public static func download(
     root: URL, entries: [IndexEntry], force: Bool,
-    _ onProgress: @MainActor @escaping (DownloadProgress) -> Void
+    onProgress: @MainActor @escaping (DownloadProgress) -> Void,
+    onLog: @MainActor @escaping (LogEntry) -> Void
   ) throws -> (Task<Void, Swift.Error>) {
     guard let credentials = try GetCredentials() else {
       throw Error.unexpectedError
     }
 
-    let logger = StewardTool.Logger(onDownloadProgress: onProgress, onUploadProgress: nil)
+    let logger = StewardTool.Logger(
+      onDownloadProgress: onProgress, onUploadProgress: nil, onLog: onLog)
 
     return try self.run(
       environment: [
@@ -640,5 +660,19 @@ func saveIndex(entries: [IndexEntry]) throws {
   for entry in entries {
     try handle.write(contentsOf: encoder.encode(entry))
     try handle.write(contentsOf: Data([0x0A]))
+  }
+}
+
+extension StewardTool.Error: LocalizedError {
+  var errorDescription: String? {
+    switch self {
+    case .unexpectedError:
+      return NSLocalizedString("An unexpected error occurred", comment: "Check logs for details")
+    case .indexError:
+      return NSLocalizedString("Failed to read the index", comment: "Make sure the index exists")
+    case .duplicatesError:
+      return NSLocalizedString(
+        "The index contains duplicates", comment: "Index with duplicates cannot be downloaded")
+    }
   }
 }

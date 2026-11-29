@@ -39,13 +39,19 @@ struct UploadView: View {
   @State private var sarifRules: [String: SarifRule]? = nil
   @State private var uploadProgress: StewardTool.UploadProgress? = nil
 
+  @State private var logs: [LogEntry] = []
+
   var body: some View {
     if self.state == .idle {
       SelectFoldersView(title: "Drag and drop folder to upload", multi: false) { urls in
+
         let url = urls.first!
 
         do {
-          let task = try StewardTool.index(roots: [url])
+          self.logs.removeAll()
+          let task = try StewardTool.index(roots: [url]) { log in
+            self.logs.append(log)
+          }
           self.state = .indexing(task)
           self.sheet = .indexProgress
           Task {
@@ -54,7 +60,9 @@ struct UploadView: View {
               self.url = url
 
               do {
-                let task = try StewardTool.lint(entries: entries)
+                let task = try StewardTool.lint(entries: entries) { log in
+                  self.logs.append(log)
+                }
                 self.state = .linting(task)
                 self.sheet = .lintProgress
 
@@ -101,10 +109,13 @@ struct UploadView: View {
         Button("Upload") {
           do {
             self.uploadProgress = nil
+            self.logs.removeAll()
             let task = try StewardTool.upload(
               root: self.url!, entries: self.entries, force: force
             ) { progress in
               self.uploadProgress = progress
+            } onLog: { log in
+              self.logs.append(log)
             }
             self.state = .uploading(task)
             self.sheet = .uploadProgress
@@ -163,7 +174,7 @@ struct UploadView: View {
             }
           }
         case .error(let error):
-          StatusFailedView(text: error)
+          StatusFailedView(text: error, logs: self.$logs)
         }
       }
     }

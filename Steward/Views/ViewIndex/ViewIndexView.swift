@@ -34,18 +34,23 @@ struct ViewIndexView: View {
   @State private var sarifLevel: SarifLevel = .none
   @State private var sarifRules: [String: SarifRule]? = nil
 
+  @State private var logs: [LogEntry] = []
+
   // TODO: Lacks the loading state that other views have?
   var body: some View {
     Group {
       if self.state == .idle {
         SelectIndexView(title: "Drag and drop index to show") { reference in
+          self.logs.removeAll()
           do {
             let task: Task<[IndexEntry], Error>
             switch reference {
             case .url(let url):
               task = try readIndex(from: url)
             case .code(let code):
-              task = try StewardTool.downloadIndex(id: code)
+              task = try StewardTool.downloadIndex(id: code) { log in
+                self.logs.append(log)
+              }
             }
             self.state = .indexing(task)
             self.sheet = .indexProgress
@@ -54,7 +59,9 @@ struct ViewIndexView: View {
                 var entries = try await task.value
 
                 do {
-                  let task = try StewardTool.lint(entries: entries)
+                  let task = try StewardTool.lint(entries: entries) { log in
+                    self.logs.append(log)
+                  }
                   self.state = .linting(task)
                   self.sheet = .lintProgress
 
@@ -86,7 +93,10 @@ struct ViewIndexView: View {
           }.keyboardShortcut(.cancelAction)
           Button("Upload") {
             do {
-              let task = try StewardTool.uploadIndex(entries: self.entries)
+              self.logs.removeAll()
+              let task = try StewardTool.uploadIndex(entries: self.entries) { log in
+                self.logs.append(log)
+              }
               self.state = .uploading(task)
               self.sheet = .uploadProgress
 
@@ -140,7 +150,7 @@ struct ViewIndexView: View {
       case .lintProgress:
         StatusView(progress: .unknown, status: "Linting")
       case .error(let error):
-        StatusFailedView(text: error)
+        StatusFailedView(text: error, logs: self.$logs)
       case .saveSuccess:
         StatusCompleteView {
           VStack {

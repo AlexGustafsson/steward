@@ -2,7 +2,8 @@ import SwiftData
 import SwiftUI
 
 struct StatusFailedView: View {
-  @State var text: String
+  var text: String
+  @Binding var logs: [LogEntry]
 
   @Environment(\.dismiss) private var dismiss
 
@@ -12,6 +13,9 @@ struct StatusFailedView: View {
         .foregroundStyle(.red.gradient).symbolEffect(.wiggle, options: .nonRepeating)
       Spacer()
       Text(text).foregroundStyle(.red)
+      if !logs.isEmpty {
+        LogsView(entries: $logs)
+      }
     }.padding()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -22,5 +26,22 @@ struct StatusFailedView: View {
 }
 
 #Preview {
-  StatusFailedView(text: "Failure")
+  let logs: [LogEntry] = [
+    LogEntry(
+      time: .now, level: "DEBUG",
+      msg:
+        "Performing some very detailed and extraordinarily long task that will contain multiple lines",
+      additionalProperties: ["key": .string("Value")]),
+    LogEntry(
+      time: .now, level: "INFO", msg: "Performing action",
+      additionalProperties: ["key": .string("Value")]),
+    LogEntry(
+      time: .now, level: "WARN", msg: "Performing action",
+      additionalProperties: ["key": .string("Value")]),
+    LogEntry(
+      time: .now, level: "ERROR", msg: "Performing action", error: "Failed to perform action",
+      additionalProperties: ["key": .string("Value"), "error": .string("Failed to perform action")]),
+  ]
+
+  StatusFailedView(text: "Failure", logs: .constant(logs))
 }
